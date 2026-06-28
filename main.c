@@ -16,8 +16,12 @@ typedef struct {
 } Entry;
 
 void render_list(WINDOW *win, Entry *entries, int *count, int *selected,
-                 char **path);
+                 const char *path);
 Entry *load_dir(const char *path, int *out_count);
+
+void add_to_path(char *path, char *dir_name);
+
+void remove_last_dir(char *path);
 
 int main(int argc, char *argv[]) {
   if (argc != 2) {
@@ -35,10 +39,9 @@ int main(int argc, char *argv[]) {
 
   int selected = 0;
 
-  char path_buf[1024];
-  strncpy(path_buf, argv[1], sizeof(path_buf) - 1);
-  path_buf[sizeof(path_buf) - 1] = '\0';
-  char *path = path_buf;
+  char path[MAXPATHLEN];
+  strncpy(path, argv[1], MAXPATHLEN - 1);
+  path[MAXPATHLEN - 1] = '\0';
 
   while (TRUE) {
     int x, y;
@@ -49,15 +52,16 @@ int main(int argc, char *argv[]) {
 
     Entry *entries = load_dir(path, &count);
 
-    render_list(win, entries, &count, &selected, &path);
-
-    wrefresh(win);
-
     if (entries == NULL) {
+      free(entries);
       endwin();
       fprintf(stderr, "Could not open the given dir %s", path);
       return 1;
     }
+
+    render_list(win, entries, &count, &selected, path);
+
+    wrefresh(win);
 
     int key = wgetch(win);
 
@@ -76,13 +80,12 @@ int main(int argc, char *argv[]) {
     }
     case '\n': {
       if (entries[selected].is_dir) {
-        char tmp[1024];
-        if (path[0] != '\0' && path[strlen(path) - 1] == '/') {
-          snprintf(tmp, sizeof(tmp), "%s%s", path, entries[selected].name);
+        if (strcmp(entries[selected].name, "..") == 0) {
+          remove_last_dir(path);
         } else {
-          snprintf(tmp, sizeof(tmp), "%s/%s", path, entries[selected].name);
+          add_to_path(path, entries[selected].name);
         }
-        strncpy(path_buf, tmp, sizeof(path_buf) - 1);
+
         selected = 0;
       }
       break;
@@ -105,8 +108,8 @@ int main(int argc, char *argv[]) {
 }
 
 void render_list(WINDOW *win, Entry *entries, int *count, int *selected,
-                 char **path) {
-  mvwaddstr(win, 0, 0, *path);
+                 const char *path) {
+  mvwaddstr(win, 0, 0, path);
   for (int i = 0; i < *count; i++) {
     Entry entry = entries[i];
 
@@ -150,7 +153,7 @@ Entry *load_dir(const char *path, int *out_count) {
         perror("Faileed to realloc dynamically");
         free(entries);
         closedir(dir);
-        out_count = 0;
+        *out_count = 0;
         return NULL;
       }
       entries = temp;
@@ -164,5 +167,36 @@ Entry *load_dir(const char *path, int *out_count) {
   }
 
   *out_count = count;
+  closedir(dir);
   return entries; /// free this shit
+}
+
+void add_to_path(char *path, char *dir_name) {
+  char tmp[MAXPATHLEN];
+  if (path[0] != '\0' && path[strlen(path) - 1] == '/') {
+    snprintf(tmp, sizeof(tmp), "%s%s", path, dir_name);
+  } else {
+    snprintf(tmp, sizeof(tmp), "%s/%s", path, dir_name);
+  }
+  strncpy(path, tmp, MAXPATHLEN - 1);
+  path[MAXPATHLEN - 1] = '\0';
+}
+
+void remove_last_dir(char *path) {
+  int len = strlen(path);
+
+  if (path[len - 1] == '/' && len > 1) {
+    path[len - 1] = '\0';
+    len--;
+  }
+
+  while (len > 1 && path[len - 1] != '/') {
+    path[len - 1] = '\0';
+    len--;
+  }
+
+  if (path[len - 1] == '/' && len > 1) {
+    path[len - 1] = '\0';
+    len--;
+  }
 }
