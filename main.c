@@ -24,9 +24,27 @@ void add_to_path(char *path, char *dir_name);
 void remove_last_dir(char *path);
 
 int main(int argc, char *argv[]) {
-  if (argc != 2) {
-    fprintf(stderr, "Usage: main path");
-    return 1;
+  char path[MAXPATHLEN];
+
+  if ((argc >= 2 && strcmp(argv[1], ".") == 0) || argc == 1) {
+    char *success = getcwd(path, sizeof(path));
+    if (success == NULL) {
+      perror("Could not get current dir!");
+      return 1;
+    }
+  } else if (argc >= 2) {
+    if (argv[1][0] == '.' && argv[1][1] == '/') {
+      char cwd[MAXPATHLEN];
+      if (getcwd(cwd, sizeof(cwd)) == NULL) {
+        perror("getcwd() error");
+        return 1;
+      }
+
+      snprintf(path, sizeof(path), "%s/%s", argv[1], cwd);
+    } else {
+      strncpy(path, argv[1], MAXPATHLEN - 1);
+      path[MAXPATHLEN - 1] = '\0';
+    }
   }
 
   setlocale(LC_ALL, "en_US.UTF-8");
@@ -38,10 +56,6 @@ int main(int argc, char *argv[]) {
   curs_set(0); // cursor invisible
 
   int selected = 0;
-
-  char path[MAXPATHLEN];
-  strncpy(path, argv[1], MAXPATHLEN - 1);
-  path[MAXPATHLEN - 1] = '\0';
 
   while (TRUE) {
     int x, y;
